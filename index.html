@@ -120,6 +120,7 @@ label.f{display:block;margin:14px 0 6px;font-weight:600;font-size:14px}
 .res{display:grid;gap:8px;margin-top:10px}
 .res button{text-align:left;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:10px 12px}
 .res button b{display:block}
+.pgs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.pgs button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;color:var(--pri)}
 .res button.eds{margin-top:-4px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--pri);background:transparent;border-style:dashed}
 .bkpick{scrollbar-width:none;display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
 .bkpick button{flex:none;width:92px;border:2px solid transparent;background:none;padding:4px;border-radius:14px;font-size:12px;text-align:center;line-height:1.2}
@@ -395,15 +396,16 @@ function showResults(R,msg,back){
   $('#qhint').textContent=R.length?msg:'Não achei. Tente só o título (ex.: "ordem da fênix") ou preencha à mão.';
   $('#res').innerHTML=(back?'<button class="eds" data-back="1">← Voltar aos resultados</button>':'')+R.map((x,i)=>`<button data-r="${i}" style="display:flex;gap:10px;align-items:center">${x.img?`<img src="${esc(x.img)}" alt="" style="width:38px;height:56px;object-fit:cover;border-radius:4px;flex:none" onerror="this.remove()">`:''}<span><b>${esc(x.title)}</b><span class="meta">${esc(x.author||'')}${x.pub?' · '+esc(x.pub):''}${x.year?' · '+esc(x.year):''}${x.pages?' · '+esc(x.pages)+' pág.':''}</span></span></button>${!back&&x.work&&x.eds>1?`<button class="eds" data-ed="${i}">Ver outras edições (${x.eds})</button>`:''}`).join('');
 }
+const GKEY='AIzaSyAotTkkWBH1Y6Bvbh_mM6cF37FKhj_Mnys';
 async function findBook(){
   const q=$('#q').value.trim();if(!q)return;const hint=$('#qhint');
   if(!navigator.onLine){hint.textContent='Sem internet agora. Preencha à mão logo abaixo.';return}
   hint.textContent='Procurando…';$('#res').innerHTML='';
   const qq=encodeURIComponent(q),words=fold(q).split(/\s+/).filter(w=>w.length>2);
-  const google=fetch('https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=20&key=AIzaSyAotTkkWBH1Y6Bvbh_mM6cF37FKhj_Mnys&q='+qq).then(r=>r.ok?r.json():{}).then(j=>(j.items||[]).map(it=>{const v=it.volumeInfo||{};const img=((v.imageLinks||{}).thumbnail||(v.imageLinks||{}).smallThumbnail||'').replace(/^http:/,'https:').replace('&edge=curl','');
-      return{title:[v.title,v.subtitle].filter(Boolean).join(': ').slice(0,140),author:(v.authors||[]).join(', '),pub:v.publisher||'',year:yearOf(v.publishedDate),pages:+v.pageCount||0,genre:(v.categories||[])[0]||'',pt:v.language==='pt',img:okImg(img)?img:''}}));
-  const openlib=fetch('https://openlibrary.org/search.json?limit=20&lang=por&fields=key,title,author_name,first_publish_year,number_of_pages_median,cover_i,edition_count,editions,editions.title,editions.cover_i,editions.publisher,editions.publish_date,editions.language&q='+qq).then(r=>r.ok?r.json():{}).then(j=>(j.docs||[]).map(v=>{const e=((v.editions||{}).docs||[])[0]||{};const ept=(e.language||[]).includes('por');
-      return{title:String(e.title||v.title||'').slice(0,140),author:[...new Map((v.author_name||[]).map(a=>[fold(a),a])).values()].slice(0,2).join(', '),pub:(e.publisher||[])[0]||'',year:yearOf((e.publish_date||[])[0])||(v.first_publish_year?String(v.first_publish_year):''),pages:(!e.title||e.title===v.title)?(+v.number_of_pages_median||0):0,genre:'',pt:ept,img:covId(e.cover_i)||covId(v.cover_i),work:/^\/works\/OL\d+W$/.test(v.key)?v.key:'',eds:+v.edition_count||0}}));
+  const google=fetch('https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=20&key='+GKEY+'&q='+qq).then(r=>r.ok?r.json():{}).then(j=>(j.items||[]).map(it=>{const v=it.volumeInfo||{};const img=((v.imageLinks||{}).thumbnail||(v.imageLinks||{}).smallThumbnail||'').replace(/^http:/,'https:').replace('&edge=curl','');
+      return{title:[v.title,v.subtitle].filter(Boolean).join(': ').slice(0,140),author:(v.authors||[]).join(', '),pub:v.publisher||'',year:yearOf(v.publishedDate),gid:String(it.id||''),pages:+v.pageCount||0,genre:(v.categories||[])[0]||'',pt:v.language==='pt',img:okImg(img)?img:''}}));
+  const openlib=fetch('https://openlibrary.org/search.json?limit=20&lang=por&fields=key,title,author_name,first_publish_year,number_of_pages_median,cover_i,edition_count,editions,editions.title,editions.cover_i,editions.publisher,editions.publish_date,editions.language,editions.key&q='+qq).then(r=>r.ok?r.json():{}).then(j=>(j.docs||[]).map(v=>{const e=((v.editions||{}).docs||[])[0]||{};const ept=(e.language||[]).includes('por');
+      return{title:String(e.title||v.title||'').slice(0,140),author:[...new Map((v.author_name||[]).map(a=>[fold(a),a])).values()].slice(0,2).join(', '),pub:(e.publisher||[])[0]||'',year:yearOf((e.publish_date||[])[0])||(v.first_publish_year?String(v.first_publish_year):''),ed:/^\/books\/OL\d+M$/.test(e.key)?e.key:'',med:+v.number_of_pages_median||0,pages:(!e.title||e.title===v.title)?(+v.number_of_pages_median||0):0,genre:'',pt:ept,img:covId(e.cover_i)||covId(v.cover_i),work:/^\/works\/OL\d+W$/.test(v.key)?v.key:'',eds:+v.edition_count||0}}));
   try{
     const got=await Promise.allSettled([openlib,google]);
     const all=got.flatMap(g=>g.status==='fulfilled'?g.value:[]);
@@ -422,7 +424,7 @@ async function showEditions(i){
   try{
     const j=await fetch('https://openlibrary.org'+w.work+'/editions.json?limit=1000').then(r=>{if(!r.ok)throw 0;return r.json()});
     const seen=new Set();
-    const E=(j.entries||[]).map(e=>({title:[e.title,e.subtitle].filter(Boolean).join(': ').slice(0,140),author:w.author,pub:(e.publishers||[])[0]||'',year:yearOf(e.publish_date),pages:+e.number_of_pages||0,genre:'',pt:(e.languages||[]).some(l=>l.key==='/languages/por'),img:covId((e.covers||[])[0])}))
+    const E=(j.entries||[]).map(e=>({title:[e.title,e.subtitle].filter(Boolean).join(': ').slice(0,140),author:w.author,pub:(e.publishers||[])[0]||'',year:yearOf(e.publish_date),ed:/^\/books\/OL\d+M$/.test(e.key)?e.key:'',med:w.med||0,pages:+e.number_of_pages||pagOf(e.pagination),genre:'',pt:(e.languages||[]).some(l=>l.key==='/languages/por'),img:covId((e.covers||[])[0])}))
       .filter(x=>x.title&&!seen.has(fold(x.title+'|'+x.pub+'|'+x.pages+'|'+x.year))&&seen.add(fold(x.title+'|'+x.pub+'|'+x.pages+'|'+x.year)))
       .sort((a,b)=>(b.pt-a.pt)||((!!b.img)-(!!a.img))||(!!b.pages-!!a.pages)).slice(0,40);
     showResults(E,'Edições de “'+w.title+'” (em português primeiro). Toque na sua:',true);
@@ -434,6 +436,37 @@ function pickResult(i){
   totBox(B.format==='audio'?{totalMin:B.found.min}:{totalPages:B.found.pages});
   $('#res').innerHTML='';$('#qhint').textContent=B.format==='audio'?'Preenchido! Agora coloque a duração do audiolivro (está no Audible).':'Preenchido! Confira o número de páginas da sua edição e salve.';
   $('#bt').scrollIntoView({block:'center',behavior:'smooth'});
+  if(!B.found.pages)fillPages(x);
+}
+const pagOf=s=>+((String(s||'').match(/\d{2,4}/g)||[]).sort((a,b)=>b-a)[0]||0);
+const getJ=u=>fetch(u).then(r=>r.ok?r.json():{}).catch(()=>({}));
+// Procura o número de páginas quando o resultado escolhido não trouxe.
+async function fillPages(x){
+  const found=B.found,hint=$('#qhint');
+  if(B.format!=='audio')hint.textContent='Procurando o número de páginas…';
+  let n=0,aprox=false,opts=[];
+  if(x.ed){const e=await getJ('https://openlibrary.org'+x.ed+'.json');n=+e.number_of_pages||pagOf(e.pagination)}
+  if(!n&&x.gid){const g=await getJ('https://www.googleapis.com/books/v1/volumes/'+encodeURIComponent(x.gid)+'?key='+GKEY);n=+((g.volumeInfo||{}).printedPageCount||(g.volumeInfo||{}).pageCount)||0}
+  if(!n){
+    const t0=fold(x.title.split(':')[0]).trim(),p0=fold(x.pub).split(' ')[0];
+    const gq=qs=>getJ('https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=20&key='+GKEY+'&q='+encodeURIComponent(qs)).then(j=>j.items||[]);
+    const lists=await Promise.all([gq(x.title.split(':')[0]+(x.pub?' '+x.pub:'')),gq('intitle:'+x.title.split(':')[0]+(x.author?' inauthor:'+x.author.split(',')[0]:''))]);
+    // Prefere: mesmo título, mesma editora, livro impresso (e-book costuma ter contagem errada), português.
+    const c=lists.flat().map(it=>({v:it.volumeInfo||{},eb:!!(it.saleInfo||{}).isEbook})).filter(o=>+o.v.pageCount>0&&fold(o.v.title).includes(t0))
+      .map(o=>({...o,exact:fold(o.v.title).trim()===t0,pubOk:!!(p0&&fold(o.v.publisher).includes(p0))}))
+      .sort((a,b)=>(b.pubOk*4+b.exact*3+!b.eb*2+/^pt/.test(b.v.language))-(a.pubOk*4+a.exact*3+!a.eb*2+/^pt/.test(a.v.language)));
+    const best=c[0];
+    if(best){n=+best.v.pageCount;aprox=!(best.pubOk||(best.exact&&!best.eb))}
+    const seenN=new Set();opts=c.filter(o=>o.exact||o.pubOk).filter(o=>!seenN.has(+o.v.pageCount)&&seenN.add(+o.v.pageCount)).slice(0,4).map(o=>({n:+o.v.pageCount,eb:o.eb,pub:o.v.publisher||''}));
+  }
+  if(!n&&x.med){n=x.med;aprox=true}
+  if(B.found!==found||!$('#bt'))return; // ela já escolheu outro livro ou fechou
+  found.pages=n;
+  if(B.format==='audio')return;
+  if(n&&!readTot().totalPages&&opts.length>1){totBox({totalPages:n});
+    hint.innerHTML='Achei contagens diferentes para este livro. Coloquei '+n+'; toque na da sua edição ou digite:<span class="pgs">'+opts.map(o=>`<button type="button" data-pg="${o.n}">${o.n} pág.${o.eb?' (e-book)':o.pub?' · '+esc(o.pub):''}</button>`).join('')+'</span>'}
+  else if(n&&!readTot().totalPages){totBox({totalPages:n});hint.textContent=aprox?'Coloquei '+n+' páginas (aproximado, de outra edição). Confira na sua e ajuste se precisar.':'Achei: '+n+' páginas. Confira se bate com a sua edição e salve.'}
+  else if(!n)hint.textContent='Não achei o número de páginas desta edição. Olhe a última página numerada do livro e coloque abaixo.';
 }
 
 /* detalhe do livro */
@@ -488,6 +521,7 @@ document.addEventListener('click',async e=>{
   if(d.st&&!d.act){B.status=d.st;document.querySelectorAll('#bst button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.st===d.st));return}
   if(d.r){pickResult(+d.r);return}
   if(d.ed){showEditions(+d.ed);return}
+  if(d.pg){totBox({totalPages:+d.pg});$("#qhint").textContent=d.pg+" páginas. Pode salvar.";return}
   if(d.back){showResults(B.works||[],"Toque no livro certo:");return}
   if(d.star)return;
   if(d.editlog){logSheet(null,d.editlog);return}
