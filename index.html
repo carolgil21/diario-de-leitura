@@ -120,6 +120,7 @@ label.f{display:block;margin:14px 0 6px;font-weight:600;font-size:14px}
 .res{display:grid;gap:8px;margin-top:10px}
 .res button{text-align:left;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:10px 12px}
 .res button b{display:block}
+.res button.eds{margin-top:-4px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--pri);background:transparent;border-style:dashed}
 .bkpick{scrollbar-width:none;display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
 .bkpick button{flex:none;width:92px;border:2px solid transparent;background:none;padding:4px;border-radius:14px;font-size:12px;text-align:center;line-height:1.2}
 .bkpick button[aria-pressed=true]{border-color:var(--acc);background:var(--card)}
@@ -359,7 +360,7 @@ function bookSheet(id,pre){
   B={id,format:b?b.format:(pre&&pre.format)||'livro',status:b?b.status:'lendo'};
   const v=b||pre||{};
   openSheet(`<div class="sh-top"><h2 style="margin:0">${b?'Editar livro':'Novo livro'}</h2>${closeBtn}</div>
-  ${b?'':`<label class="f" for="q">Buscar livro</label><div style="display:flex;gap:8px"><input id="q" type="search" placeholder="título ou autor" value="${esc(busca)}"><button class="ib" style="width:52px;height:48px;background:var(--pri);color:var(--pri-ink)" data-act="find" aria-label="Buscar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button></div><div class="hint" id="qhint">Busca no Google Books e na Open Library e preenche autor, páginas e capa.</div><div class="res" id="res"></div><div class="hint" style="margin-top:14px">…ou preencha à mão:</div>`}
+  ${b?'':`<label class="f" for="q">Buscar livro</label><div style="display:flex;gap:8px"><input id="q" type="search" placeholder="título ou autor" value="${esc(busca)}"><button class="ib" style="width:52px;height:48px;background:var(--pri);color:var(--pri-ink)" data-act="find" aria-label="Buscar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button></div><div class="hint" id="qhint">Digite o título (ou parte dele). Se não for a sua edição, toque em “Ver outras edições”.</div><div class="res" id="res"></div><div class="hint" style="margin-top:14px">…ou preencha à mão:</div>`}
   <label class="f" for="bt">Título</label><input id="bt" value="${esc(v.title||'')}">
   <label class="f" for="ba">Autor(a)</label><input id="ba" value="${esc(v.author||'')}">
   <label class="f">Formato</label><div class="seg" id="bfmt">${Object.entries(FMT).map(([k,n])=>`<button data-fmt="${k}" aria-pressed="${B.format===k}">${n}</button>`).join('')}</div>
@@ -386,25 +387,46 @@ function saveBook(){
   if(b.status==='lido')b.end=today();
   S.books.push(b);persist();closeSheet();toast('Adicionado à estante');
 }
+const fold=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const yearOf=s=>((String(s||'').match(/\d{4}/)||[''])[0]);
+const covId=id=>+id>0?'https://covers.openlibrary.org/b/id/'+(+id)+'-M.jpg':'';
+function showResults(R,msg,back){
+  B.results=R;
+  $('#qhint').textContent=R.length?msg:'Não achei. Tente só o título (ex.: "ordem da fênix") ou preencha à mão.';
+  $('#res').innerHTML=(back?'<button class="eds" data-back="1">← Voltar aos resultados</button>':'')+R.map((x,i)=>`<button data-r="${i}" style="display:flex;gap:10px;align-items:center">${x.img?`<img src="${esc(x.img)}" alt="" style="width:38px;height:56px;object-fit:cover;border-radius:4px;flex:none" onerror="this.remove()">`:''}<span><b>${esc(x.title)}</b><span class="meta">${esc(x.author||'')}${x.pub?' · '+esc(x.pub):''}${x.year?' · '+esc(x.year):''}${x.pages?' · '+esc(x.pages)+' pág.':''}</span></span></button>${!back&&x.work&&x.eds>1?`<button class="eds" data-ed="${i}">Ver outras edições (${x.eds})</button>`:''}`).join('');
+}
 async function findBook(){
-  const q=$('#q').value.trim();if(!q)return;const res=$('#res'),hint=$('#qhint');
+  const q=$('#q').value.trim();if(!q)return;const hint=$('#qhint');
   if(!navigator.onLine){hint.textContent='Sem internet agora. Preencha à mão logo abaixo.';return}
-  hint.textContent='Procurando…';res.innerHTML='';
-  const qq=encodeURIComponent(q);
-  const google=fetch('https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=10&q='+qq).then(r=>r.ok?r.json():{}).then(j=>(j.items||[]).map(it=>{const v=it.volumeInfo||{};const img=((v.imageLinks||{}).thumbnail||(v.imageLinks||{}).smallThumbnail||'').replace(/^http:/,'https:').replace('&edge=curl','');
-      return{title:[v.title,v.subtitle].filter(Boolean).join(': ').slice(0,140),author:(v.authors||[]).join(', '),year:(v.publishedDate||'').slice(0,4),pages:+v.pageCount||0,genre:(v.categories||[])[0]||'',pt:v.language==='pt',img:okImg(img)?img:''}}));
-  const openlib=fetch('https://openlibrary.org/search.json?limit=10&fields=title,author_name,first_publish_year,number_of_pages_median,cover_i,language&q='+qq).then(r=>r.ok?r.json():{}).then(j=>(j.docs||[]).map(v=>({title:String(v.title||'').slice(0,140),author:[...new Map((v.author_name||[]).map(a=>[String(a).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''),a])).values()].slice(0,2).join(', '),year:v.first_publish_year?String(v.first_publish_year):'',pages:+v.number_of_pages_median||0,genre:'',pt:(v.language||[]).includes('por'),img:v.cover_i?'https://covers.openlibrary.org/b/id/'+(+v.cover_i)+'-M.jpg':''})));
+  hint.textContent='Procurando…';$('#res').innerHTML='';
+  const qq=encodeURIComponent(q),words=fold(q).split(/\s+/).filter(w=>w.length>2);
+  const google=fetch('https://www.googleapis.com/books/v1/volumes?printType=books&maxResults=20&q='+qq).then(r=>r.ok?r.json():{}).then(j=>(j.items||[]).map(it=>{const v=it.volumeInfo||{};const img=((v.imageLinks||{}).thumbnail||(v.imageLinks||{}).smallThumbnail||'').replace(/^http:/,'https:').replace('&edge=curl','');
+      return{title:[v.title,v.subtitle].filter(Boolean).join(': ').slice(0,140),author:(v.authors||[]).join(', '),pub:v.publisher||'',year:yearOf(v.publishedDate),pages:+v.pageCount||0,genre:(v.categories||[])[0]||'',pt:v.language==='pt',img:okImg(img)?img:''}}));
+  const openlib=fetch('https://openlibrary.org/search.json?limit=20&lang=por&fields=key,title,author_name,first_publish_year,number_of_pages_median,cover_i,edition_count,editions,editions.title,editions.cover_i,editions.publisher,editions.publish_date,editions.language&q='+qq).then(r=>r.ok?r.json():{}).then(j=>(j.docs||[]).map(v=>{const e=((v.editions||{}).docs||[])[0]||{};const ept=(e.language||[]).includes('por');
+      return{title:String(e.title||v.title||'').slice(0,140),author:[...new Map((v.author_name||[]).map(a=>[fold(a),a])).values()].slice(0,2).join(', '),pub:(e.publisher||[])[0]||'',year:yearOf((e.publish_date||[])[0])||(v.first_publish_year?String(v.first_publish_year):''),pages:(!e.title||e.title===v.title)?(+v.number_of_pages_median||0):0,genre:'',pt:ept,img:covId(e.cover_i)||covId(v.cover_i),work:/^\/works\/OL\d+W$/.test(v.key)?v.key:'',eds:+v.edition_count||0}}));
   try{
-    const got=await Promise.allSettled([google,openlib]);
+    const got=await Promise.allSettled([openlib,google]);
     const all=got.flatMap(g=>g.status==='fulfilled'?g.value:[]);
     if(!all.length&&got.every(g=>g.status==='rejected'))throw 0;
-    const seen=new Set(),key=x=>(x.title+'|'+x.author).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-    const R=all.filter(x=>x.title&&!seen.has(key(x))&&seen.add(key(x)))
-      .sort((a,b)=>(b.pt-a.pt)||((!!b.img)-(!!a.img))).slice(0,7);
-    B.results=R;
-    hint.textContent=R.length?'Toque no livro certo:':'Não achei. Tente outro termo ou preencha à mão.';
-    res.innerHTML=R.map((x,i)=>`<button data-r="${i}" style="display:flex;gap:10px;align-items:center">${x.img?`<img src="${esc(x.img)}" alt="" style="width:38px;height:56px;object-fit:cover;border-radius:4px;flex:none" onerror="this.remove()">`:''}<span><b>${esc(x.title)}</b><span class="meta">${esc(x.author||'')}${x.year?' · '+esc(x.year):''}${x.pages?' · '+esc(x.pages)+' pág.':''}</span></span></button>`).join('');
+    const hit=x=>words.filter(w=>fold(x.title+' '+x.author).includes(w)).length;
+    const seen=new Set(),key=x=>fold(x.title+'|'+x.author+'|'+x.pub);
+    const best=Math.max(0,...all.map(hit));
+    const R=all.filter(x=>x.title&&hit(x)>=Math.min(best,1)&&!seen.has(key(x))&&seen.add(key(x)))
+      .sort((a,b)=>(hit(b)-hit(a))||(b.pt-a.pt)||((!!b.img)-(!!a.img))||(b.eds||0)-(a.eds||0)).slice(0,12);
+    B.works=R;showResults(R,'Toque no livro certo. Não é a sua edição? Toque em “Ver outras edições”.');
   }catch(e){hint.textContent='A busca falhou. Tente de novo ou preencha à mão logo abaixo.'}
+}
+async function showEditions(i){
+  const w=(B.works||[])[i];if(!w||!w.work)return;const hint=$('#qhint');
+  hint.textContent='Buscando as edições…';$('#res').innerHTML='';
+  try{
+    const j=await fetch('https://openlibrary.org'+w.work+'/editions.json?limit=1000').then(r=>{if(!r.ok)throw 0;return r.json()});
+    const seen=new Set();
+    const E=(j.entries||[]).map(e=>({title:[e.title,e.subtitle].filter(Boolean).join(': ').slice(0,140),author:w.author,pub:(e.publishers||[])[0]||'',year:yearOf(e.publish_date),pages:+e.number_of_pages||0,genre:'',pt:(e.languages||[]).some(l=>l.key==='/languages/por'),img:covId((e.covers||[])[0])}))
+      .filter(x=>x.title&&!seen.has(fold(x.title+'|'+x.pub+'|'+x.pages+'|'+x.year))&&seen.add(fold(x.title+'|'+x.pub+'|'+x.pages+'|'+x.year)))
+      .sort((a,b)=>(b.pt-a.pt)||((!!b.img)-(!!a.img))||(!!b.pages-!!a.pages)).slice(0,40);
+    showResults(E,'Edições de “'+w.title+'” (em português primeiro). Toque na sua:',true);
+  }catch(e){hint.textContent='Não consegui abrir as edições agora.';showResults(B.works,'Toque no livro certo:')}
 }
 function pickResult(i){
   const x=B.results[i];$('#bt').value=x.title||'';$('#ba').value=x.author||'';$('#bg').value=x.genre||'';
@@ -465,6 +487,8 @@ document.addEventListener('click',async e=>{
   if(d.fmt){const v={title:$('#bt').value,...readTot()};B.format=d.fmt;document.querySelectorAll('#bfmt button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.fmt===d.fmt));totBox(B.found?(d.fmt==='audio'?{totalMin:B.found.min}:{totalPages:B.found.pages}):v);return}
   if(d.st&&!d.act){B.status=d.st;document.querySelectorAll('#bst button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.st===d.st));return}
   if(d.r){pickResult(+d.r);return}
+  if(d.ed){showEditions(+d.ed);return}
+  if(d.back){showResults(B.works||[],"Toque no livro certo:");return}
   if(d.star)return;
   if(d.editlog){logSheet(null,d.editlog);return}
   switch(d.act){
